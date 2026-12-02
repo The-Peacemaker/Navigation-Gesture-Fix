@@ -33,13 +33,6 @@ public class GestureService extends AccessibilityService {
     private View leftIndicator;
     private View rightIndicator;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private boolean recentsPosted = false;
-    private final Runnable recentsRunnable = new Runnable() {
-        @Override public void run() {
-            recentsPosted = false;
-            performGlobalAction(GLOBAL_ACTION_RECENTS);
-        }
-    };
 
     @Override
     protected void onServiceConnected() {
@@ -198,55 +191,76 @@ public class GestureService extends AccessibilityService {
     @Override
     public boolean onUnbind(Intent intent) {
         removeOverlays();
-        handler.removeCallbacks(recentsRunnable);
+        handler.removeCallbacksAndMessages(null);
         return super.onUnbind(intent);
     }
 
     @Override
     public void onDestroy() {
         removeOverlays();
-        handler.removeCallbacks(recentsRunnable);
+        handler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
 
     private class BottomGestureListener implements View.OnTouchListener {
-        float downX, downY, downRawY;
+        float downX, downY;
         long downTime;
         boolean triggered;
+        boolean recentsArmed;
+        final Runnable fireRecents = new Runnable() {
+            @Override public void run() {
+                if (!triggered && recentsArmed) {
+                    triggered = true;
+                    recentsArmed = false;
+                    performGlobalAction(GLOBAL_ACTION_RECENTS);
+                }
+            }
+        };
+
         @Override public boolean onTouch(View v, MotionEvent e) {
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    downX = e.getRawX(); downY = e.getRawY(); downRawY = e.getRawY();
+                    downX = e.getRawX(); downY = e.getRawY();
                     downTime = System.currentTimeMillis();
-                    triggered = false; recentsPosted = true;
-                    handler.postDelayed(recentsRunnable, 450);
+                    triggered = false;
+                    recentsArmed = false;
+                    handler.removeCallbacks(fireRecents);
                     return true;
-                case MotionEvent.ACTION_MOVE:
-                    float dy = downRawY - e.getRawY();
+                case MotionEvent.ACTION_MOVE: {
+                    if (triggered) return true;
+                    float dy = downY - e.getRawY();
                     float dx = Math.abs(e.getRawX() - downX);
-                    if (!triggered && dy > dp(60) && dy > dx) {
-                        // upward swipe - if held, recentsRunnable will fire; on release we decide
-                    }
-                    if (dx > dp(40) || e.getRawY() > downRawY + dp(20)) {
-                        // horizontal or downward - cancel recents hold
-                        if (recentsPosted) { handler.removeCallbacks(recentsRunnable); recentsPosted = false; }
+                    if (dy > dp(48) && dy > dx * 1.2f) {
+                        if (!recentsArmed) {
+                            recentsArmed = true;
+                            long elapsed = System.currentTimeMillis() - downTime;
+                            long delay = Math.max(0, 420 - elapsed);
+                            handler.postDelayed(fireRecents, delay);
+                        }
+                    } else if (dx > dp(40) || e.getRawY() > downY + dp(24)) {
+                        recentsArmed = false;
+                        handler.removeCallbacks(fireRecents);
                     }
                     return true;
+                }
                 case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    float upDy = downRawY - e.getRawY();
-                    float upDx = Math.abs(e.getRawX() - downX);
-                    boolean wasRecents = !recentsPosted && (System.currentTimeMillis() - downTime >= 430);
-                    if (recentsPosted) { handler.removeCallbacks(recentsRunnable); recentsPosted = false; }
-                    if (!triggered && upDy > dp(50) && upDy > upDx) {
-                        if (System.currentTimeMillis() - downTime >= 400) {
+                case MotionEvent.ACTION_CANCEL: {
+                    handler.removeCallbacks(fireRecents);
+                    if (triggered) return true;
+                    float dy = downY - e.getRawY();
+                    float dx = Math.abs(e.getRawX() - downX);
+                    long elapsed = System.currentTimeMillis() - downTime;
+                    if (dy > dp(48) && dy > dx * 1.2f) {
+                        if (elapsed >= 380) {
                             performGlobalAction(GLOBAL_ACTION_RECENTS);
                         } else {
                             performGlobalAction(GLOBAL_ACTION_HOME);
                         }
                         triggered = true;
                     }
+                    recentsArmed = false;
                     return true;
+                }
             }
             return false;
         }
