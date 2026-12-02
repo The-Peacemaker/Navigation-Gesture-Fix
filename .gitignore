@@ -1,0 +1,11 @@
+# .gitignore
+*.apk
+*.idsig
+/build/
+/app/build/
+*.keystore
+*.jks
+local.properties
+.gradle/
+.idea/
+.DS_Store

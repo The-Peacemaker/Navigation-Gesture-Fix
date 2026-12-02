@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GestureGuard</string>
+    <string name="service_desc">Provides gesture navigation (home/back/recents) as a replacement for the stock gesture pipeline to avoid launcher transition lag. It does not read screen content.</string>
+</resources>
